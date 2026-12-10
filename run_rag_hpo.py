@@ -471,6 +471,8 @@ def main():
     g.add_argument("--num-shards", type=int, default=1)
     g.add_argument("--merge-only", action="store_true", help="only rebuild output tables from docs/")
     g.add_argument("--limit", type=int, default=None, help="first N documents only (smoke test)")
+    g.add_argument("--force-resume", action="store_true",
+                   help="reuse finished documents even if model, DB, prompts or temperature changed")
     l = ap.add_argument_group("LLM (any OpenAI-compatible server)")
     l.add_argument("--base-url", default=os.environ.get("RAGHPO_BASE_URL", "http://localhost:8000/v1"))
     l.add_argument("--model", default=os.environ.get("RAGHPO_MODEL"))
@@ -530,6 +532,16 @@ def main():
     db_info = Path(args.db_dir) / "db_info.json"
     if db_info.exists():
         manifest["db_info"] = json.loads(db_info.read_text())
+    # Resuming is only safe if the finished documents came from the same set-up.
+    same_keys = ("model", "temperature", "seed", "embed_model", "db_meta_sha256", "prompts_sha256")
+    n_done = len(shard) - len(todo)
+    for old_path in sorted(out_dir.glob("run_manifest.shard*.json")):
+        old = json.loads(old_path.read_text())
+        diff = [k for k in same_keys if old.get(k) != manifest.get(k)]
+        if diff and n_done and not args.force_resume:
+            sys.exit(f"[FATAL] {out_dir} holds {n_done} documents from a run with a different "
+                     f"{', '.join(diff)} ({old_path.name}). Use a new --out-dir, delete that folder, "
+                     f"or pass --force-resume to keep them anyway.")
     (out_dir / f"run_manifest.shard{args.shard_index}.json").write_text(json.dumps(manifest, indent=2))
 
     if todo:

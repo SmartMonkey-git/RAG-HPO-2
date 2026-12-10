@@ -125,7 +125,8 @@ PYEOF
 # ---------------------------------------------------------------------------
 # 3) Run + score each dataset
 # ---------------------------------------------------------------------------
-TAG=${TAG:-${BACKEND}_${MODEL_NAME}_$(basename "$DB_DIR")}   # new DB -> new results folder, no stale resume
+DB_HASH=$(sha256sum "$DB_DIR/hpo_meta.json" | cut -c1-8)
+TAG=${TAG:-${BACKEND}_${MODEL_NAME}_$(basename "$DB_DIR")_${DB_HASH}}   # rebuilt DB -> new results folder
 for ds in $DATASETS; do
     OUT="$RESULTS/$TAG/$ds"
     echo "=== $ds -> $OUT"
