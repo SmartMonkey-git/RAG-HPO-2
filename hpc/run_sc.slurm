@@ -27,7 +27,7 @@ REPO=$SC/projects/RAG-HPO-2                    # checkout of the fork with these
 MODELS=$SC/models
 DATA_ROOT=$SC/projects/jev-ontology-walk/datasets                   # folder with GSC_2024/ bio_gs/ hpo-rag/
 DATASETS=${DATASETS:-"hpo-rag GSC_2024 bio_gs"}
-HPO_OBO=$SC/projects/jev-ontology-walk/ontology/hp.obo             # pin v2024-08-13 to match the paper
+HPO_OBO=$SC/projects/RAG-HPO-2/resources/hp@2024-08-13.obo            # pin v2024-08-13 to match the paper
 PAPER_DICT=$SC/rag_hpo_res/13073_2025_1521_MOESM1_ESM.csv  # the paper's 54k-phrase dictionary (Additional file 1)
 DB_DIR=${DB_DIR:-$SC/rag_hpo_res/db_repo_plus_paperdict} # built on first run, reused afterwards
 RESULTS=${RESULTS:-$REPO/results}
@@ -107,7 +107,7 @@ fi
 # ---------------------------------------------------------------------------
 # 3) Run + score each dataset
 # ---------------------------------------------------------------------------
-TAG=${TAG:-${BACKEND}_${MODEL_NAME}}
+TAG=${TAG:-${BACKEND}_${MODEL_NAME}_$(basename "$DB_DIR")}   # new DB -> new results folder, no stale resume
 for ds in $DATASETS; do
     OUT="$RESULTS/$TAG/$ds"
     echo "=== $ds -> $OUT"

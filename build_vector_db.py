@@ -136,16 +136,30 @@ def build_hpo_dataframe(obo_path, drop_obsolete=False, limit=None):
     return pd.DataFrame(records)
 
 
+PHRASE_COL_NAMES = ("info", "phrase", "term", "synonym", "text", "label", "name", "key")
+
+
 def _read_phrase_table(path):
     """Read a phrase -> HPO ID table: HPO_addons.csv (HP_ID, info), the paper's Additional
-    file 1 (13073_2025_1521_MOESM1_ESM.csv) or any table with one HP-ID column and one text column."""
+    file 1 (13073_2025_1521_MOESM1_ESM.csv) or any table with one HP-ID column and one text column.
+    The phrase column is picked by name first (info, phrase, term, ...), otherwise the text
+    column with the most distinct values; long descriptive columns (lineage, definition) are
+    never picked."""
     sep = "\t" if str(path).endswith((".tsv", ".txt")) else ","
     t = pd.read_csv(path, dtype=str, sep=sep).dropna(how="all")
     hp_col = max(t.columns, key=lambda c: t[c].astype(str).str.fullmatch(r"\s*HP:\d{7}\s*").mean())
     others = [c for c in t.columns if c != hp_col]
-    txt_col = max(others, key=lambda c: t[c].astype(str).str.len().mean())
-    print(f"{path}: phrase column '{txt_col}', HPO column '{hp_col}', {len(t)} rows")
-    return t.rename(columns={hp_col: "HP_ID", txt_col: "info"}).dropna(subset=["HP_ID", "info"])
+    lower = {c.lower().strip(): c for c in others}
+    txt_col = next((lower[n] for n in PHRASE_COL_NAMES if n in lower), None)
+    if txt_col is None:
+        skip = ("lineage", "definition", "def", "organ", "comment", "umls", "snomed", "alt")
+        cand = [c for c in others if not any(k in c.lower() for k in skip)] or others
+        txt_col = max(cand, key=lambda c: t[c].nunique())
+    print(f"{path}: columns {list(t.columns)} -> phrase '{txt_col}', HPO '{hp_col}', {len(t)} rows")
+    out = t.rename(columns={hp_col: "HP_ID", txt_col: "info"}).dropna(subset=["HP_ID", "info"])
+    if len(out) < 0.5 * len(t):
+        print(f"[WARN] only {len(out)} of {len(t)} rows have both a phrase and an HPO ID")
+    return out
 
 
 def add_addons(df, addons_csv):
