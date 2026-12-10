@@ -23,16 +23,16 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 SC=/sc-projects/sc-proj-bih-jev-walk
-REPO=${REPO:-$SC/projects/RAG-HPO-2}                    # checkout of the fork with these scripts
+REPO=$SC/projects/RAG-HPO-2                    # checkout of the fork with these scripts
 MODELS=$SC/models
-DATA_ROOT=${DATA_ROOT:-$SC/datasets}                     # folder with GSC_2024/ bio_gs/ hpo-rag/
+DATA_ROOT=$SC/datasets                   # folder with GSC_2024/ bio_gs/ hpo-rag/
 DATASETS=${DATASETS:-"hpo-rag GSC_2024 bio_gs"}
-HPO_OBO=${HPO_OBO:-$SC/rag_hpo_res/hp.obo}               # pin v2024-08-13 to match the paper
+HPO_OBO=$SC/projects/jev-ontology-walk/ontology/hp.obo             # pin v2024-08-13 to match the paper
 PAPER_DICT=$SC/rag_hpo_res/13073_2025_1521_MOESM1_ESM.csv  # the paper's 54k-phrase dictionary (Additional file 1)
 DB_DIR=${DB_DIR:-$SC/rag_hpo_res/db_repo_plus_paperdict} # built on first run, reused afterwards
 RESULTS=${RESULTS:-$REPO/results}
 EMBED_MODEL=pritamdeka/SapBERT-mnli-snli-scinli-scitail-mednli-stsb   # from the HF cache
-PIPE_ENV=${PIPE_ENV:-jev-walk}                           # needs: faiss-cpu rapidfuzz sentence-transformers pronto pandas openpyxl
+PIPE_ENV=jev-walk                           # needs: faiss-cpu rapidfuzz sentence-transformers pronto pandas openpyxl
 BACKEND=${BACKEND:-llamacpp}
 TEMPERATURE=${TEMPERATURE:-0.2}                          # notebook default
 SEED=${SEED:-42}
