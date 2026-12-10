@@ -25,7 +25,7 @@ set -euo pipefail
 SC=/sc-projects/sc-proj-bih-jev-walk
 REPO=$SC/projects/RAG-HPO-2                    # checkout of the fork with these scripts
 MODELS=$SC/models
-DATA_ROOT=$SC/datasets                   # folder with GSC_2024/ bio_gs/ hpo-rag/
+DATA_ROOT=$SC/projects/jev-ontology-walk/datasets                   # folder with GSC_2024/ bio_gs/ hpo-rag/
 DATASETS=${DATASETS:-"hpo-rag GSC_2024 bio_gs"}
 HPO_OBO=$SC/projects/jev-ontology-walk/ontology/hp.obo             # pin v2024-08-13 to match the paper
 PAPER_DICT=$SC/rag_hpo_res/13073_2025_1521_MOESM1_ESM.csv  # the paper's 54k-phrase dictionary (Additional file 1)
