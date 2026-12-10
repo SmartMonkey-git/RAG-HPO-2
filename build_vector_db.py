@@ -146,7 +146,7 @@ def _read_phrase_table(path):
     column with the most distinct values; long descriptive columns (lineage, definition) are
     never picked."""
     sep = "\t" if str(path).endswith((".tsv", ".txt")) else ","
-    t = pd.read_csv(path, dtype=str, sep=sep).dropna(how="all")
+    t = pd.read_csv(path, dtype=str, sep=sep).dropna(how="all").dropna(axis=1, how="all")
     hp_col = max(t.columns, key=lambda c: t[c].astype(str).str.fullmatch(r"\s*HP:\d{7}\s*").mean())
     others = [c for c in t.columns if c != hp_col]
     lower = {c.lower().strip(): c for c in others}

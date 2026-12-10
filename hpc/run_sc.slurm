@@ -44,6 +44,12 @@ BASE="http://127.0.0.1:${PORT}"
 export RAGHPO_API_KEY="local-${SLURM_JOB_ID}"
 LOG="$RESULTS/server-${SLURM_JOB_ID}.log"
 mkdir -p "$RESULTS"
+echo "settings: DATASETS=$DATASETS"
+echo "          HPO_OBO=$HPO_OBO ($(grep -m1 '^data-version' "$HPO_OBO" 2>/dev/null || echo 'FILE NOT FOUND'))"
+echo "          PAPER_DICT=$PAPER_DICT"
+echo "          DB_DIR=$DB_DIR"
+[ -s "$HPO_OBO" ] || { echo "HPO_OBO not found" >&2; exit 1; }
+[ -s "$PAPER_DICT" ] || { echo "PAPER_DICT not found" >&2; exit 1; }
 echo "node $(hostname): $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader | tr '\n' ' ')"
 
 # ---------------------------------------------------------------------------
@@ -103,6 +109,18 @@ if [ ! -s "$DB_DIR/hpo_embedded.npz" ]; then
     python build_vector_db.py --obo "$HPO_OBO" --out-dir "$DB_DIR" --embed-model "$EMBED_MODEL" \
         --device cuda --addons HPO_addons.csv "$PAPER_DICT"
 fi
+
+# A database built from another ontology file or without the dictionary is not reused.
+python - "$DB_DIR/db_info.json" "$HPO_OBO" "$PAPER_DICT" <<'PYEOF'
+import hashlib, json, sys
+info = json.load(open(sys.argv[1]))
+obo_ok = info.get("obo_sha256") == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+dict_ok = any(str(a).endswith(sys.argv[3].split("/")[-1]) for a in (info.get("addons") or []))
+print(f"DB: HPO {info.get('hpo_data_version')}, {info.get('n_phrases')} phrases, built {info.get('built')}")
+if not (obo_ok and dict_ok):
+    sys.exit(f"DB in {sys.argv[1].rsplit('/', 1)[0]} was built from another ontology file (match: {obo_ok}) "
+             f"or without the paper dictionary (match: {dict_ok}). Set a new DB_DIR or delete this one.")
+PYEOF
 
 # ---------------------------------------------------------------------------
 # 3) Run + score each dataset
