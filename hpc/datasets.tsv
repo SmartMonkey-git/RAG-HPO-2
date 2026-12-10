@@ -1,0 +1,5 @@
+name	input	id_col	text_col	gold
+CSC_paper	benchmarks/CSC_input.csv	doc_id	clinical_note	benchmarks/CSC_gold.tsv
+dataset1	/path/to/dataset1.csv	doc_id	text	-
+dataset2	/path/to/dataset2.csv	doc_id	text	-
+dataset3	/path/to/dataset3.csv	doc_id	text	-

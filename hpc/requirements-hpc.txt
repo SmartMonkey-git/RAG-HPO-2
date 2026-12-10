@@ -1,0 +1,12 @@
+# Minimal set for build_vector_db.py / run_rag_hpo.py / evaluate.py
+# (the repo's requirements.txt also pulls in dash, plotly, jupyter, ...)
+numpy
+pandas
+openpyxl
+faiss-cpu
+rapidfuzz
+requests
+tqdm
+pronto
+sentence-transformers
+huggingface_hub
