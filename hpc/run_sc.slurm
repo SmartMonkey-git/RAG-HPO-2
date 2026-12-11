@@ -19,6 +19,12 @@
 #      (or 1 x H200 with FP8: --gres=gpu:nvidia_h200:1 --export=ALL,BACKEND=vllm,TP=1,VLLM_QUANT=fp8)
 #      needs the HF weights: hf download meta-llama/Llama-3.1-70B-Instruct --local-dir $MODELS/Llama-3.1-70B-Instruct
 #
+#  MODE=paper           the pipeline as it was for the paper (Dec 2024/Jan 2025, paper_mode.py):
+#      fastembed bge-small, the paper's dictionary as the vector DB, the paper-era prompts.
+#      PAPER_FORMAT=phrase_key (default) or info_hpid, see paper_mode.py. Example:
+#      sbatch --partition=pgpu --gres=gpu:nvidia_h200:2 --mem=256G \
+#             --export=ALL,BACKEND=vllm,TP=2,MODE=paper,DATASETS=hpo-rag hpc/run_sc.slurm
+#
 #  DATASETS="hpo-rag"  limits the run (default: hpo-rag GSC_2024 bio_gs). Re-submitting resumes.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -34,6 +40,10 @@ RESULTS=${RESULTS:-$REPO/results}
 EMBED_MODEL=pritamdeka/SapBERT-mnli-snli-scinli-scitail-mednli-stsb   # from the HF cache
 PIPE_ENV=jev-walk                           # needs: faiss-cpu rapidfuzz sentence-transformers pronto pandas openpyxl
 BACKEND=${BACKEND:-llamacpp}
+MODE=${MODE:-current}                                    # current | paper
+PAPER_FORMAT=${PAPER_FORMAT:-phrase_key}                 # paper mode: phrase_key | info_hpid
+PAPER_DB_DIR=${PAPER_DB_DIR:-$SC/rag_hpo_res/db_paper_bge_small}
+export FASTEMBED_CACHE_PATH=${FASTEMBED_CACHE_PATH:-$MODELS/fastembed_cache}
 TEMPERATURE=${TEMPERATURE:-0.2}                          # notebook default
 SEED=${SEED:-42}
 
@@ -104,6 +114,17 @@ echo "smoke test: $(cut -c1-400 <<<"$SMOKE")"
 set +u; conda deactivate; conda activate "$PIPE_ENV"; set -u
 cd "$REPO"
 python prepare_datasets.py --root "$DATA_ROOT" --out-dir "$RESULTS/inputs" $DATASETS
+if [ "$MODE" = paper ]; then
+    # the paper's own vector DB: its dictionary embedded with fastembed bge-small (CPU, minutes)
+    if [ ! -s "$PAPER_DB_DIR/paper_emb.npy" ]; then
+        python paper_mode.py --dict "$PAPER_DICT" --out-dir "$PAPER_DB_DIR"
+    fi
+    cat "$PAPER_DB_DIR/db_info.json"
+    USE_DB=$PAPER_DB_DIR
+    RUN_ARGS="--mode paper --paper-format $PAPER_FORMAT"
+else
+USE_DB=$DB_DIR
+RUN_ARGS="--embed-model $EMBED_MODEL"
 if [ ! -s "$DB_DIR/hpo_embedded.npz" ]; then
     # OBO labels/synonyms + HPO_addons.csv + the paper's dictionary (drop "$PAPER_DICT" for the repo-only DB)
     python build_vector_db.py --obo "$HPO_OBO" --out-dir "$DB_DIR" --embed-model "$EMBED_MODEL" \
@@ -121,17 +142,20 @@ if not (obo_ok and dict_ok):
     sys.exit(f"DB in {sys.argv[1].rsplit('/', 1)[0]} was built from another ontology file (match: {obo_ok}) "
              f"or without the paper dictionary (match: {dict_ok}). Set a new DB_DIR or delete this one.")
 PYEOF
+fi
 
 # ---------------------------------------------------------------------------
 # 3) Run + score each dataset
 # ---------------------------------------------------------------------------
-DB_HASH=$(sha256sum "$DB_DIR/hpo_meta.json" | cut -c1-8)
-TAG=${TAG:-${BACKEND}_${MODEL_NAME}_$(basename "$DB_DIR")_${DB_HASH}}   # rebuilt DB -> new results folder
+DB_HASH=$(sha256sum "$USE_DB/hpo_meta.json" | cut -c1-8)
+MODE_TAG=$MODE
+if [ "$MODE" = paper ]; then MODE_TAG=paper-$PAPER_FORMAT; fi
+TAG=${TAG:-${BACKEND}_${MODEL_NAME}_${MODE_TAG}_$(basename "$USE_DB")_${DB_HASH}_t${TEMPERATURE}}   # rebuilt DB -> new results folder
 for ds in $DATASETS; do
     OUT="$RESULTS/$TAG/$ds"
     echo "=== $ds -> $OUT"
     python run_rag_hpo.py --input "$RESULTS/inputs/${ds}_input.csv" --id-col doc_id \
-        --out-dir "$OUT" --db-dir "$DB_DIR" --embed-model "$EMBED_MODEL" \
+        --out-dir "$OUT" --db-dir "$USE_DB" $RUN_ARGS \
         --base-url "$BASE/v1" --model "$MODEL_NAME" \
         --temperature "$TEMPERATURE" --seed "$SEED" --workers "$WORKERS" || true
     if [ -f "$OUT/predictions_long.tsv" ]; then

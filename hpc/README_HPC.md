@@ -106,3 +106,14 @@ annotations, so it is the replication check (paper: macro P 0.81 / R 0.76 / F1 0
 In `GSC_2024`, 449 of the 1823 gold IDs (25%) are ancestors of another gold ID in the same
 document; RAG-HPO picks one most-specific term per phrase, so "exact / all" recall is capped
 there, and "most specific" is the fairer number.
+
+## Paper mode (`--mode paper`, `MODE=paper`)
+
+The repo's pipeline was rewritten in July 2025 (SapBERT, categorised extraction, new prompts).
+The paper's results come from the version of December 2024 / January 2025, which
+`paper_mode.py` ports line by line: fastembed `BAAI/bge-small-en-v1.5`, FAISS L2 search
+(k = 800, first 20 distinct entries), exact-match-only local assignment, the paper-era
+prompts (`paper_prompts.json`, from upstream commit 6b00779) and every HP ID in the LLM's
+reply kept. Its vector DB is the paper's Additional file 1, which is the table the paper-era
+builder embeds. `PAPER_FORMAT` chooses between the two metadata layouts the published code
+is inconsistent about (see the docstring of `paper_mode.py`).

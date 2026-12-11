@@ -465,8 +465,13 @@ def main():
     g.add_argument("--text-col", default="clinical_note")
     g.add_argument("--out-dir", required=True)
     g.add_argument("--db-dir", default=".", help="folder with hpo_meta.json + hpo_embedded.npz")
-    g.add_argument("--prompts", default=str(HERE / "system_prompts.json"))
-    g.add_argument("--embed-model", default=DEFAULT_SBERT, help="name or local path; same as used to build the DB")
+    g.add_argument("--mode", choices=["current", "paper"], default="current",
+                   help="current = repo pipeline since July 2025; paper = Dec 2024/Jan 2025 pipeline (paper_mode.py)")
+    g.add_argument("--paper-format", choices=["phrase_key", "info_hpid"], default="phrase_key",
+                   help="paper mode: metadata layout, see paper_mode.py")
+    g.add_argument("--prompts", default=None, help="default: system_prompts.json, or paper_prompts.json in paper mode")
+    g.add_argument("--embed-model", default=None,
+                   help="default: SapBERT (current) or BAAI/bge-small-en-v1.5 via fastembed (paper)")
     g.add_argument("--shard-index", type=int, default=0)
     g.add_argument("--num-shards", type=int, default=1)
     g.add_argument("--merge-only", action="store_true", help="only rebuild output tables from docs/")
@@ -484,6 +489,10 @@ def main():
     l.add_argument("--workers", type=int, default=8, help="documents processed concurrently")
     l.add_argument("--timeout", type=int, default=300)
     args = ap.parse_args()
+    if args.prompts is None:
+        args.prompts = str(HERE / ("paper_prompts.json" if args.mode == "paper" else "system_prompts.json"))
+    if args.embed_model is None:
+        args.embed_model = "BAAI/bge-small-en-v1.5" if args.mode == "paper" else DEFAULT_SBERT
 
     out_dir = Path(args.out_dir)
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
@@ -528,12 +537,16 @@ def main():
                 "prompts_sha256": sha256_file(args.prompts),
                 "retrieval": {"top_k": TOP_K, "similarity_threshold": SIM_THRESHOLD,
                               "keep_top": KEEP_TOP, "fuzzy_min": FUZZY_MIN},
+                "mode": args.mode, "paper_format": args.paper_format if args.mode == "paper" else None,
                 "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if args.mode == "paper":
+        manifest["retrieval"] = {"search_k": 800, "keep_unique": 20, "index": "IndexFlatL2", "fuzzy_min": 80}
     db_info = Path(args.db_dir) / "db_info.json"
     if db_info.exists():
         manifest["db_info"] = json.loads(db_info.read_text())
     # Resuming is only safe if the finished documents came from the same set-up.
-    same_keys = ("model", "temperature", "seed", "embed_model", "db_meta_sha256", "prompts_sha256")
+    same_keys = ("model", "temperature", "seed", "embed_model", "db_meta_sha256", "prompts_sha256",
+                 "mode", "paper_format")
     n_done = len(shard) - len(todo)
     for old_path in sorted(out_dir.glob("run_manifest.shard*.json")):
         old = json.loads(old_path.read_text())
@@ -545,12 +558,16 @@ def main():
     (out_dir / f"run_manifest.shard{args.shard_index}.json").write_text(json.dumps(manifest, indent=2))
 
     if todo:
-        docs, index, labels = load_vector_db(args.db_dir)
-        embedder = load_embedder(args.embed_model)
         llm = LLMClient(args.base_url, args.model, os.environ.get(args.api_key_env, "EMPTY"),
                         temperature=args.temperature, qpm=args.qpm, timeout=args.timeout,
                         seed=args.seed, max_tokens=args.max_tokens)
-        pipe = Pipeline(llm, prompts, embedder, index, docs, labels)
+        if args.mode == "paper":
+            from paper_mode import PaperPipeline
+            pipe = PaperPipeline(llm, prompts, args.db_dir, fmt=args.paper_format, embed_model=args.embed_model)
+        else:
+            docs, index, labels = load_vector_db(args.db_dir)
+            embedder = load_embedder(args.embed_model)
+            pipe = Pipeline(llm, prompts, embedder, index, docs, labels)
 
         def work(item):
             did, text = item
